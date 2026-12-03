@@ -21,11 +21,29 @@ jobs:
     timeout-minutes: 180
 
     steps:
+      - name: Free up disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/share/swift /usr/local/.ghcup /opt/ghc \
+            /usr/local/share/boost /usr/local/share/powershell /opt/hostedtoolcache/CodeQL \
+            /usr/local/lib/android/sdk/ndk
+          sudo docker image prune --all --force
+          df -h /
+
       - name: Checkout repository and submodules
         uses: actions/checkout@v4
         with:
           submodules: recursive
-          fetch-depth: 0
+          fetch-depth: 1
+
+      - name: Add swap space
+        run: |
+          sudo fallocate -l 8G /swapfile-build
+          sudo chmod 600 /swapfile-build
+          sudo mkswap /swapfile-build
+          sudo swapon /swapfile-build
+          free -h
+          df -h /
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -73,7 +91,14 @@ jobs:
             -PRELEASE_STORE_PASSWORD="$STORE_PASSWORD" \
             -PRELEASE_KEY_ALIAS="$KEY_ALIAS" \
             -PRELEASE_KEY_PASSWORD="$KEY_PASSWORD" \
+            -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g" \
             --no-daemon --stacktrace
+
+      - name: Show disk and memory usage
+        if: always()
+        run: |
+          df -h /
+          free -h
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
