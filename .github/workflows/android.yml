@@ -87,11 +87,21 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x ./gradlew
-          ./gradlew :TMessagesProj_App:assembleAfatRelease \
+
+          # If memory runs out, kill the build rather than the runner agent, so that logs survive.
+          echo 500 > /proc/self/oom_score_adj
+          while true; do sleep 60; date; free -h; df -h /; done &
+          MONITOR_PID=$!
+          trap 'kill "$MONITOR_PID"' EXIT
+
+          nice -n 10 ./gradlew :TMessagesProj_App:assembleAfatRelease \
             -PRELEASE_STORE_PASSWORD="$STORE_PASSWORD" \
             -PRELEASE_KEY_ALIAS="$KEY_ALIAS" \
             -PRELEASE_KEY_PASSWORD="$KEY_PASSWORD" \
-            -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g" \
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" \
+            -Dorg.gradle.parallel=false \
+            -Pkotlin.compiler.execution.strategy=in-process \
+            --max-workers=2 \
             --no-daemon --stacktrace
 
       - name: Show disk and memory usage
