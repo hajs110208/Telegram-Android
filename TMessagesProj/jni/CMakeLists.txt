@@ -1,5 +1,11 @@
 cmake_minimum_required(VERSION 3.16)
 
+# Full LTO links need several GB each; on CI run them one at a time.
+if (DEFINED ENV{CI})
+    set_property(GLOBAL APPEND PROPERTY JOB_POOLS telegram_link=1)
+    set(CMAKE_JOB_POOL_LINK telegram_link)
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)

@@ -17,15 +17,29 @@ concurrency:
 
 jobs:
   build:
-    runs-on: self-hosted
+    runs-on: ubuntu-24.04
     timeout-minutes: 300
 
     steps:
+      - name: Free up disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/share/swift /usr/local/.ghcup /opt/ghc \
+            /usr/local/share/boost /usr/local/share/powershell /opt/hostedtoolcache/CodeQL \
+            /usr/local/lib/android/sdk/ndk
+          sudo docker image prune --all --force
+          df -h /
+
+      - name: Install NASM
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nasm
+
       - name: Checkout repository and submodules
         uses: actions/checkout@v4
         with:
           submodules: recursive
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -69,6 +83,13 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x ./gradlew
+
+          # If memory runs out, kill the build rather than the runner agent, so that logs survive.
+          echo 500 > /proc/self/oom_score_adj
+          while true; do sleep 60; date; free -h; df -h /; done &
+          MONITOR_PID=$!
+          trap 'kill "$MONITOR_PID"' EXIT
+
           ./gradlew :TMessagesProj_App:assembleAfatRelease \
             -PRELEASE_STORE_PASSWORD="$STORE_PASSWORD" \
             -PRELEASE_KEY_ALIAS="$KEY_ALIAS" \
